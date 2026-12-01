@@ -1,0 +1,7 @@
+node_modules/
+dist/
+tools/drafts/
+# не публикуем: спецификация и план содержат id доков и папки Google Drive
+docs/
+.spec-v*.md
+spec-review-*

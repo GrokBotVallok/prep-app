@@ -1,0 +1,247 @@
+{
+  "version": 1,
+  "topics": [
+    {
+      "id": "core-java",
+      "title": "Core Java + Concurrency"
+    },
+    {
+      "id": "spring",
+      "title": "Spring + Архитектура"
+    },
+    {
+      "id": "databases",
+      "title": "Базы данных"
+    },
+    {
+      "id": "algorithms",
+      "title": "Домен и алгоритмы"
+    },
+    {
+      "id": "system-design",
+      "title": "Системный дизайн"
+    },
+    {
+      "id": "practice",
+      "title": "Практические задачи"
+    }
+  ],
+  "cards": [
+    {
+      "id": "core-java/q01",
+      "topic": "core-java",
+      "question": "Что означают атомарность, видимость и порядок (happens-before)?",
+      "answer": "Атомарность — составная операция (прочитал → изменил → записал) выполняется целиком; i++ не атомарен даже с volatile.\nВидимость — изменение переменной одним потоком видно другим; volatile это гарантирует.\nHappens-before — запись в volatile видна последующему чтению этой переменной, и всё, что поток записал до неё, — тоже."
+    },
+    {
+      "id": "core-java/q02",
+      "topic": "core-java",
+      "question": "Почему для счётчиков Atomic, а не synchronized, и почему это работает только внутри одной JVM?",
+      "answer": "Atomic (CAS) — без блокировок и переключений контекста, для простых счётчиков в памяти обычно быстрее замков.\nНо synchronized, ReentrantLock и AtomicInteger защищают данные только внутри одной JVM: у каждого инстанса свой счётчик.\nПри нескольких инстансах источник правды — БД: атомарный UPDATE, @Version или SELECT … FOR UPDATE."
+    },
+    {
+      "id": "core-java/q03",
+      "topic": "core-java",
+      "question": "Как ты ловил race condition в проде?",
+      "answer": "Пример (замени на свой): счётчик свободных мест — int без синхронизации, два заказа проходили на одно место.\nПоймали по метрике «успешных бронирований больше, чем мест».\nВнутри JVM исправили на AtomicInteger + CAS, при масштабировании проверку перенесли в БД:\n```sql\nUPDATE trips SET available_seats = available_seats - 1\nWHERE id = ? AND available_seats > 0;  -- 0 строк = мест нет\n```"
+    },
+    {
+      "id": "core-java/q04",
+      "topic": "core-java",
+      "question": "Как пул потоков принимает задачу и как его настроить под нагрузку?",
+      "answer": "Порядок: потоки до corePoolSize → очередь → когда очередь полна, потоки до maximumPoolSize → политика отказа.\nС неограниченной очередью maximumPoolSize не используется, а очередь может съесть память.\nCPU-bound: core ≈ число ядер; I/O-bound: больше потоков или virtual threads.\nПолитики: AbortPolicy (по умолчанию, RejectedExecutionException), CallerRunsPolicy (backpressure), Discard/DiscardOldest."
+    },
+    {
+      "id": "core-java/q05",
+      "topic": "core-java",
+      "question": "Что такое virtual threads и когда их не использовать?",
+      "answer": "Лёгкие потоки Java 21+: можно создавать миллионы, удобно для I/O (HTTP, БД, Kafka); newVirtualThreadPerTaskExecutor().\nНе нужны для CPU-bound задач (обычный пул по числу ядер / ForkJoinPool).\nPinning в Java 21–23: блокировка внутри synchronized прибивает carrier thread → ReentrantLock; в JDK 24 в основном исправлено (JEP 491).\nТяжёлые ThreadLocal → ScopedValue. Пул не нужен — нагрузку ограничивают семафором."
+    },
+    {
+      "id": "core-java/q06",
+      "topic": "core-java",
+      "question": "Чем AtomicInteger отличается от LongAdder?",
+      "answer": "AtomicInteger — одна переменная с CAS; при очень высокой конкуренции растёт число неудачных CAS и повторов.\nLongAdder разбивает счётчик на ячейки — лучше для метрик под нагрузкой (только increment и sum()).\n«Уменьшить, только если больше нуля» на LongAdder не сделать, поэтому для мест он не подходит — только для статистики."
+    },
+    {
+      "id": "spring/q01",
+      "topic": "spring",
+      "question": "Что такое self-invocation и как его обойти?",
+      "answer": "@Transactional (и @Retryable, @Cacheable, @Async) работают через Spring-прокси; вызов this.method() идёт мимо прокси и аннотации игнорируются.\nРешение: вынести метод в отдельный бин (как ReservationTxService), либо TransactionTemplate/RetryTemplate программно, либо (хуже) self-injection / AopContext.currentProxy()."
+    },
+    {
+      "id": "spring/q02",
+      "topic": "spring",
+      "question": "Почему внешний вызов нельзя делать внутри транзакции и как устроены компенсации?",
+      "answer": "Транзакция откатывает только БД; платёж, HTTP или Kafka не откатятся — деньги уйдут, откатится только база.\nСхема: резерв (tx 1, PENDING) → платёж вне транзакции с ключом идемпотентности → подтверждение (tx 2).\nОшибка платежа → компенсация: отмена резерва, место возвращаем.\nЗависшие PENDING подбирает фоновая задача: спрашивает статус у платёжки по ключу и подтверждает или отменяет (с refund)."
+    },
+    {
+      "id": "spring/q03",
+      "topic": "spring",
+      "question": "Optimistic или pessimistic locking — когда что выбирать и где делать retry?",
+      "answer": "Optimistic (@Version) — проще и быстрее при низкой конкуренции; при конфликте ObjectOptimisticLockingFailureException.\nPessimistic (SELECT … FOR UPDATE, @Lock(PESSIMISTIC_WRITE) + таймаут) — когда конфликты частые.\nПри очень высокой конкуренции на одну сущность — pessimistic или атомарный UPDATE … WHERE available_seats > 0.\nRetry — снаружи транзакции, в отдельном бине (@Retryable на OptimisticLockingFailureException): каждая попытка — новая транзакция и свежее чтение."
+    },
+    {
+      "id": "spring/q04",
+      "topic": "spring",
+      "question": "Как устроен Outbox и что важно: ack, ключ, SKIP LOCKED, дубли, Debezium?",
+      "answer": "Событие пишется в таблицу outbox в той же транзакции, что и бизнес-данные; отдельный процесс публикует его в Kafka.\nAck: send() асинхронный — PUBLISHED ставим только после .get() с таймаутом.\nКлюч = aggregateId: события одного заказа в одной партиции, по порядку.\nFOR UPDATE SKIP LOCKED: инстансы не берут одни и те же строки (для строгого порядка — один публикатор: ShedLock).\nДубли возможны → консьюмер идемпотентный. Альтернатива поллингу — CDC через Debezium (читает WAL)."
+    },
+    {
+      "id": "spring/q05",
+      "topic": "spring",
+      "question": "Как сделать идемпотентность на уровне событий и на уровне бизнес-операций?",
+      "answer": "События: таблица processed_events в той же транзакции, что и эффект; INSERT … ON CONFLICT DO NOTHING, 0 строк = дубль.\nRedis setIfAbsent ненадёжен: ключ поставлен, действие упало — событие потеряно. Redis — только префильтр.\nБизнес-операции: UNIQUE-индекс на idempotency_key; при DataIntegrityViolationException вернуть уже созданный заказ.\n«Сначала find, потом save» — гонка: два запроса создадут два заказа."
+    },
+    {
+      "id": "spring/q06",
+      "topic": "spring",
+      "question": "Что такое N+1 и как его ловить?",
+      "answer": "Для каждого элемента списка — отдельный запрос (1 + N). Лечится @EntityGraph или JOIN FETCH:\n```java\n@EntityGraph(attributePaths = {\"items\"})\nList<Order> findByStatus(String status);\n```\nПодводные камни: JOIN FETCH с Pageable — пагинация в памяти (HHH90003004); два fetch List — MultipleBagFetchException.\nЛовить: логи SQL, p6spy, Hibernate statistics."
+    },
+    {
+      "id": "databases/q01",
+      "topic": "databases",
+      "question": "Как читать EXPLAIN и что делать при Seq Scan?",
+      "answer": "Seq Scan на большой таблице — обычно плохо; Index / Index Only Scan — хорошо; Bitmap Heap Scan — норма при средней селективности.\nСравнивай cost с actual time и rows с actual rows: большое расхождение — устаревшая статистика (ANALYZE). Buffers: hit — кэш, read — диск.\nПри Seq Scan проверь, почему не работает индекс: функция на колонке (нужен expression index), LIKE '%…' (pg_trgm + GIN), низкая селективность, порядок колонок, условие частичного индекса."
+    },
+    {
+      "id": "databases/q02",
+      "topic": "databases",
+      "question": "Почему важен порядок колонок в composite index и когда используется частичный индекс?",
+      "answer": "Индекс (route_id, departure_date) работает для запросов по route_id и по обоим полям, но плохо — только по departure_date.\nЧастичный индекс (… WHERE status = 'ACTIVE') используется, только если условие запроса включает условие индекса.\nОн выгоден, когда большая часть строк не нужна: индекс меньше и быстрее."
+    },
+    {
+      "id": "databases/q03",
+      "topic": "databases",
+      "question": "Чем B-tree отличается от GIST и что выбрать: geography или geometry?",
+      "answer": "B-tree — для обычных полей, GIST — для геометрии и диапазонов.\nДля расстояний — geography: считает в метрах с учётом кривизны Земли.\nИндекс должен быть по тому же типу, что в запросе: GIST по geometry не используется с location::geography (иначе — индекс по выражению).\nN ближайших без радиуса — KNN: ORDER BY location <-> точка LIMIT 20."
+    },
+    {
+      "id": "databases/q04",
+      "topic": "databases",
+      "question": "Как избежать deadlock и что делает PostgreSQL при deadlock?",
+      "answer": "PostgreSQL сам находит deadlock (deadlock_timeout, по умолчанию 1 с) и откатывает одну транзакцию с ошибкой 40P01 — приложение должно повторить.\nИзбежать: блокировать строки всегда в одном порядке (SELECT … ORDER BY id FOR UPDATE) и держать транзакции короткими."
+    },
+    {
+      "id": "databases/q05",
+      "topic": "databases",
+      "question": "Зачем партиционирование для телеметрии?",
+      "answer": "GPS-история партиционируется по времени (по дню), индекс (vehicle_id, recorded_at DESC), запись батчами или COPY.\nСтарые данные удаляются быстро — DROP TABLE старой партиции вместо медленного DELETE; запросы по свежим данным быстрее.\nПри больших объёмах — TimescaleDB (авто-партиции + сжатие) или ClickHouse для аналитики."
+    },
+    {
+      "id": "databases/q06",
+      "topic": "databases",
+      "question": "Что мониторить в connection pool?",
+      "answer": "HikariCP: active и idle connections, pending threads (ждут соединения), connection timeout.\nТипичные проблемы: утечка соединений, слишком маленький пул, долгие транзакции.\nПул не раздувать: старт ≈ ядра_БД × 2 + число дисков, дальше по метрикам; пул × число инстансов ≤ max_connections Postgres."
+    },
+    {
+      "id": "algorithms/q01",
+      "topic": "algorithms",
+      "question": "Как считаешь ETA и как пересчитываешь его при отклонении от маршрута?",
+      "answer": "Базово: оставшееся расстояние / средняя скорость; в реальности — пробки и история участков, погода, ограничения, погрузка.\nClock передаём параметром, чтобы ETA проверялся в тестах.\nПересчёт с гистерезисом: не по одной точке, а когда отклонение > 500 м держится 3 точки подряд — иначе шум GPS даёт постоянные пересчёты."
+    },
+    {
+      "id": "algorithms/q02",
+      "topic": "algorithms",
+      "question": "Почему ты не пишешь Dijkstra или A* сам?",
+      "answer": "Dijkstra — кратчайший путь при неотрицательных весах, O((V + E) log V); A* добавляет эвристику и на картах быстрее.\nПромышленные движки (OSRM, GraphHopper) используют предрасчёт (Contraction Hierarchies) — маршрут по стране за миллисекунды.\nПоэтому для маршрутов — GraphHopper или OSRM, для VRP — jsprit / OR-Tools."
+    },
+    {
+      "id": "algorithms/q03",
+      "topic": "algorithms",
+      "question": "Как обрабатываешь out-of-order и шумные GPS-точки?",
+      "answer": "Историю пишем всегда; UNIQUE (vehicle_id, recorded_at) + ON CONFLICT DO NOTHING защищает от дублей.\nТочка не новее последней в Redis — текущую позицию не откатываем.\nСкорость между точками > 250 км/ч — выброс, отбрасываем.\nMap matching (GraphHopper, OSRM, Valhalla) привязывает шумные точки к дороге."
+    },
+    {
+      "id": "algorithms/q04",
+      "topic": "algorithms",
+      "question": "Что такое VRP и какие constraints важны?",
+      "answer": "Vehicle Routing Problem — распределение заказов по машинам. NP-трудная задача: эвристики и готовые библиотеки (jsprit, OR-Tools).\nConstraints: грузоподъёмность, окна времени, pickup & delivery, максимальное время в рейсе, число машин и их стартовые точки.\nНа собесе: «солвер сам не пишу, умею настроить constraints»."
+    },
+    {
+      "id": "algorithms/q05",
+      "topic": "algorithms",
+      "question": "Как избежать овербукинга?",
+      "answer": "Источник правды — БД: атомарный UPDATE … WHERE available_seats > 0 (проще и надёжнее всего); @Version + retry при сложной логике; SELECT … FOR UPDATE при частых конфликтах.\nRedis-счётчик — только быстрый фильтр перед БД, расхождение мониторим алертом.\nDistributed lock (Redisson) — для редких секций; лок может истечь по TTL → fencing-токены или проверка в БД."
+    },
+    {
+      "id": "algorithms/q06",
+      "topic": "algorithms",
+      "question": "Почему ключ партиции Kafka для GPS — vehicleId и зачем TTL позиции в Redis?",
+      "answer": "Устройство → Ingestion → Kafka (vehicle-events, ключ = vehicleId) → консьюмер → позиция в Redis + история в PostgreSQL + ETA.\nКлюч = vehicleId: точки одной машины в одной партиции, их по порядку читает один консьюмер — поэтому get + set в Redis без гонки.\nПри ребалансировке возможны повторы (at-least-once) → обработка идемпотентная.\nTTL 5 минут: ключ исчез — сигнал «машина без связи»."
+    },
+    {
+      "id": "system-design/q01",
+      "topic": "system-design",
+      "question": "Что будет, если упадёт Redis?",
+      "answer": "Позиции временно читаем из PostgreSQL с ограничением нагрузки; после подъёма Redis заполняется свежими точками за минуты."
+    },
+    {
+      "id": "system-design/q02",
+      "topic": "system-design",
+      "question": "Как обеспечить порядок точек одной машины?",
+      "answer": "Ключ = vehicleId, идемпотентный продюсер, проверка времени точки на консьюмере."
+    },
+    {
+      "id": "system-design/q03",
+      "topic": "system-design",
+      "question": "Как избежать овербукинга при высокой нагрузке?",
+      "answer": "БД источник правды (атомарный UPDATE), Redis как фильтр, rate limit."
+    },
+    {
+      "id": "system-design/q04",
+      "topic": "system-design",
+      "question": "Как масштабировать WebSocket?",
+      "answer": "Несколько инстансов за балансировщиком, рассылка через Redis Pub/Sub, переподключение клиента."
+    },
+    {
+      "id": "system-design/q05",
+      "topic": "system-design",
+      "question": "Что мониторить в первую очередь?",
+      "answer": "End-to-end latency, consumer lag, машины без обновлений, ошибки бронирования."
+    },
+    {
+      "id": "practice/q01",
+      "topic": "practice",
+      "question": "Где здесь race condition?",
+      "answer": "Ищи «прочитал → проверил → записал» без атомарности: get + put, getSeats + setSeats, общий изменяемый объект."
+    },
+    {
+      "id": "practice/q02",
+      "topic": "practice",
+      "question": "Что будет при двойной доставке сообщения?",
+      "answer": "Kafka даёт at-least-once: без защиты эффект применится дважды (двойное списание, двойной билет)."
+    },
+    {
+      "id": "practice/q03",
+      "topic": "practice",
+      "question": "Как сделать идемпотентным?",
+      "answer": "processed_events в той же транзакции, UNIQUE-ключ, или сам эффект идемпотентный (SET вместо +1)."
+    },
+    {
+      "id": "practice/q04",
+      "topic": "practice",
+      "question": "Почему AtomicInteger, а не synchronized?",
+      "answer": "Нет блокировок и переключений контекста; но только внутри одной JVM."
+    },
+    {
+      "id": "practice/q05",
+      "topic": "practice",
+      "question": "Как обработать out-of-order GPS?",
+      "answer": "Сравнить время точки с последним, не откатывать позицию, точку сохранить в историю."
+    },
+    {
+      "id": "practice/q06",
+      "topic": "practice",
+      "question": "Как поймать, что есть N+1?",
+      "answer": "Логи SQL, Hibernate statistics, тест на число запросов."
+    },
+    {
+      "id": "practice/q07",
+      "topic": "practice",
+      "question": "Как сделать идемпотентным платёж/заказ?",
+      "answer": "Idempotency-Key от клиента + UNIQUE в БД; тот же ключ передаём в платёжный сервис."
+    }
+  ]
+}
