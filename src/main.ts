@@ -6,6 +6,7 @@ import { emptyProgress, loadProgress, recordAnswer, saveProgress, STORAGE_KEY, t
 import type { CardsFile, Progress } from './types';
 import type { AppContext } from './ui/context';
 import { download, el } from './ui/dom';
+import { renderListen } from './ui/listen';
 import { renderReview } from './ui/review';
 import { parseRoute } from './ui/router';
 import { renderTopics } from './ui/topics';
@@ -53,6 +54,8 @@ function start(root: HTMLElement): void {
   let progress: Progress = loaded.progress;
   const banner = el('div', { class: 'banner' }, 'Прогресс не сохраняется');
   const view = el('div');
+  let leaveHandlers: Array<() => void> = [];
+  let renderedHash: string | null = null;
   const ctx: AppContext = {
     file,
     progress: () => progress,
@@ -66,28 +69,45 @@ function start(root: HTMLElement): void {
       progress = next;
       saved = saveProgress(store, progress) && persistent;
       banner.hidden = saved;
-      route();
+      route(true);
     },
     navigate: (hash) => {
-      if (location.hash === hash) route();
-      else location.hash = hash;
+      if (location.hash === hash) route(true);
+      else {
+        location.hash = hash;
+        route(); // synchronously, inside the tap: speech may only start from a user gesture
+      }
     },
+    onLeave: (fn) => void leaveHandlers.push(fn),
   };
 
-  function route(): void {
+  function route(force = false): void {
+    if (!force && location.hash === renderedHash) return; // navigate() already rendered this hash
     const r = parseRoute(location.hash);
-    const known = r.name === 'review' && (r.topic === 'all' || file.topics.some((t) => t.id === r.topic));
-    if (r.name === 'review' && !known) {
+    const scoped = r.name === 'review' || r.name === 'listen';
+    const known = scoped && (r.topic === 'all' || file.topics.some((t) => t.id === r.topic));
+    if (scoped && !known) {
       location.hash = '#/';
       return;
     }
-    view.replaceChildren(r.name === 'review' ? renderReview(ctx, r.topic) : renderTopics(ctx));
+    renderedHash = location.hash;
+    const handlers = leaveHandlers;
+    leaveHandlers = [];
+    for (const leave of handlers) {
+      try {
+        leave(); // stop speech, release the wake lock, drop listeners
+      } catch (e) {
+        console.error('onLeave handler failed', e); // must not keep the old view on screen
+      }
+    }
+    view.replaceChildren(
+      r.name === 'review' ? renderReview(ctx, r.topic) : r.name === 'listen' ? renderListen(ctx, r.topic) : renderTopics(ctx));
     window.scrollTo(0, 0);
   }
 
   banner.hidden = saved;
   root.replaceChildren(banner, view);
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => route());
   route();
 }
 

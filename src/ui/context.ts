@@ -7,4 +7,6 @@ export interface AppContext {
   record(cardId: string, button: Button): void;
   replaceProgress(next: Progress): void;
   navigate(hash: string): void;
+  /** Runs once when the user leaves the current screen (route change); for timers, listeners, speech. */
+  onLeave(fn: () => void): void;
 }

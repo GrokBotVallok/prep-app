@@ -20,3 +20,12 @@ footer { display: grid; gap: 8px; margin-top: 24px; }
 pre { margin: 8px 0; padding: 10px; background: #0b0d0f; border-radius: 8px; overflow-x: auto; white-space: pre; font: 14px/1.4 ui-monospace, monospace; }
 .answers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .answers .bad { background: #8a2b2b; } .answers .mid { background: #8a6d1f; } .answers .good { background: #2b7a3d; }
+.muted { color: var(--muted); font-size: 14px; margin: 4px 0; }
+button:disabled { opacity: .5; }
+button.listen-entry { width: 100%; margin-top: 8px; background: #2b3340; }
+.tts { display: grid; gap: 8px; margin-top: 12px; }
+.tts-buttons { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
+.tts button.primary { margin-top: 0; }
+.tts button { min-height: 52px; }
+.listen-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.listen h1 { font-size: 20px; }

@@ -2,7 +2,7 @@ import { countCards } from '../leitner';
 import { exportFileName, parseProgress, serializeProgress } from '../progress';
 import type { AppContext } from './context';
 import { download, el } from './dom';
-import { reviewHash } from './router';
+import { listenHash, reviewHash } from './router';
 
 function counts(ctx: AppContext, topic: string): string {
   const c = countCards(ctx.file.cards, ctx.progress(), topic, ctx.today());
@@ -31,6 +31,9 @@ export function renderTopics(ctx: AppContext): HTMLElement {
     }
   });
 
+  const listenButton = el('button', { class: 'listen-entry', onclick: () => ctx.navigate(listenHash('all')) }, 'Слушать сегодня');
+  listenButton.disabled = all.due + all.fresh === 0;
+
   const row = (title: string, topic: string) =>
     el('button', { class: 'topic', onclick: () => ctx.navigate(reviewHash(topic)) },
       el('span', { class: 'topic-title' }, title),
@@ -40,7 +43,8 @@ export function renderTopics(ctx: AppContext): HTMLElement {
     el('section', { class: 'today' },
       el('div', { class: 'today-due' }, `К повторению сегодня: ${all.due}`),
       el('div', { class: 'today-new' }, `новых: ${all.fresh}`),
-      el('button', { class: 'primary', onclick: () => ctx.navigate(reviewHash('all')) }, 'Начать')),
+      el('button', { class: 'primary', onclick: () => ctx.navigate(reviewHash('all')) }, 'Начать'),
+      listenButton),
     el('nav', { class: 'topics' },
       row('Все темы', 'all'),
       ...ctx.file.topics.map((t) => row(t.title, t.id))),

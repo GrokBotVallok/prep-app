@@ -1,11 +1,14 @@
 import { topicTitle } from '../cards';
 import { buildSession, nextQueue } from '../leitner';
+import { getTtsEngine } from '../tts';
+import { speechPhrases } from '../tts-text';
 import { splitCode } from '../text';
 import type { Button, Card } from '../types';
 import type { AppContext } from './context';
 import { el } from './dom';
+import { renderTtsControls } from './tts-controls';
 
-function textBlock(text: string, cls: string): HTMLElement {
+export function textBlock(text: string, cls: string): HTMLElement {
   return el('div', { class: cls },
     ...splitCode(text).map((p) => (p.code ? el('pre', {}, el('code', {}, p.text)) : el('p', {}, p.text))));
 }
@@ -15,8 +18,17 @@ export function renderReview(ctx: AppContext, topic: string): HTMLElement {
   let queue: Card[] = buildSession(ctx.file.cards, ctx.progress(), topic, ctx.today());
   const title = topicTitle(ctx.file, topic);
   const exit = () => ctx.navigate('#/');
+  const engine = getTtsEngine();
+  let leaveControls: (() => void) | undefined;
+  ctx.onLeave(() => {
+    leaveControls?.();
+    engine.stop();
+  });
 
   const render = (shown: boolean) => {
+    leaveControls?.();
+    leaveControls = undefined;
+    engine.stop(); // speech never leaks to the next card or screen
     const card = queue[0];
     if (card === undefined) {
       root.replaceChildren(
@@ -37,6 +49,7 @@ export function renderReview(ctx: AppContext, topic: string): HTMLElement {
       shown
         ? el('div', {},
             textBlock(card.answer, 'answer'),
+            renderTtsControls(engine, () => speechPhrases(card.answer), (fn) => (leaveControls = fn)),
             el('div', { class: 'answers' },
               el('button', { class: 'bad', onclick: () => onAnswer('dont-know') }, 'Не знаю'),
               el('button', { class: 'mid', onclick: () => onAnswer('hard') }, 'С трудом'),

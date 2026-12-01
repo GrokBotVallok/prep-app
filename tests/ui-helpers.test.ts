@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRoute, reviewHash } from '../src/ui/router';
+import { listenHash, parseRoute, reviewHash } from '../src/ui/router';
 import { splitCode } from '../src/text';
 
 describe('parseRoute', () => {
@@ -31,5 +31,15 @@ describe('splitCode', () => {
       { code: true, text: 'var y = 2;' },
     ]);
     expect(splitCode('```sql title\nSELECT 1;\n```')).toEqual([{ code: true, text: 'SELECT 1;' }]);
+  });
+});
+
+describe('parseRoute: listen mode', () => {
+  it('parses #/listen/<topic> and #/listen as «all»', () => {
+    expect(parseRoute('#/listen/all')).toEqual({ name: 'listen', topic: 'all' });
+    expect(parseRoute('#/listen/practice')).toEqual({ name: 'listen', topic: 'practice' });
+    expect(parseRoute('#/listen')).toEqual({ name: 'listen', topic: 'all' });
+    expect(parseRoute('#/listen/')).toEqual({ name: 'topics' });
+    expect(listenHash('spring')).toBe('#/listen/spring');
   });
 });
